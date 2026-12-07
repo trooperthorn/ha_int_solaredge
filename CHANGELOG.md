@@ -18,6 +18,10 @@
   docs/decisions.md.
 - Requires Home Assistant 2026.12.0 or later. The suite runs on 2026.12.0, and
   CI also fails on Python older than 3.14.2, which that release requires.
+- When SolarEdge cannot be reached (timeout, connection error, or a token
+  refresh that gets no response), the outage is logged once at info level
+  instead of error, through core's `UpdateFailedUnreachable`. An error answer
+  from the API is still logged once at error level.
 
 ## 2026.09.29.2
 

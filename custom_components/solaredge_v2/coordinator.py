@@ -9,11 +9,16 @@ from aiohttp import ClientError
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import (
     ConfigEntryAuthFailed,
+    OAuth2TokenRequestConnectionError,
     OAuth2TokenRequestError,
     OAuth2TokenRequestReauthError,
 )
 from homeassistant.helpers import device_registry as dr, issue_registry as ir
-from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.helpers.update_coordinator import (
+    DataUpdateCoordinator,
+    UpdateFailed,
+    UpdateFailedUnreachable,
+)
 from homeassistant.util import dt as dt_util
 
 from .api import (
@@ -21,6 +26,7 @@ from .api import (
     SiteData,
     SolarEdgeAuthenticationError,
     SolarEdgeClient,
+    SolarEdgeConnectionError,
     SolarEdgeCreditLimitError,
     SolarEdgeError,
     SolarEdgeForbiddenError,
@@ -222,6 +228,12 @@ class _ErrorTranslator:
                 translation_key="rate_limited",
                 retry_after=float(exc.retry_after) if exc.retry_after else None,
             ) from exc
+        if _unreachable(exc):
+            raise UpdateFailedUnreachable(
+                translation_domain=DOMAIN,
+                translation_key="update_failed",
+                translation_placeholders={"error": str(exc)},
+            ) from exc
         if isinstance(exc, SolarEdgeError | OAuth2TokenRequestError | ClientError):
             raise UpdateFailed(
                 translation_domain=DOMAIN,
@@ -229,3 +241,12 @@ class _ErrorTranslator:
                 translation_placeholders={"error": str(exc)},
             ) from exc
         return False
+
+
+def _unreachable(exc: BaseException) -> bool:
+    """Return whether nothing answered; an HTTP status or an unusable body is an answer."""
+    if isinstance(exc, OAuth2TokenRequestConnectionError):
+        # Core also raises this for a token response without a usable token.
+        # Only a request that got no response has an aiohttp error as its cause.
+        return isinstance(exc.__cause__, ClientError)
+    return isinstance(exc, SolarEdgeConnectionError)

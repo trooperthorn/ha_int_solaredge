@@ -81,7 +81,16 @@ coordinator exceptions:
 | HTTP 429 with `x-ratelimit-remaining-minute` above 0 (credit limit) | Repair issue plus `UpdateFailed` retrying in 6 hours |
 | HTTP 429 otherwise (per-minute limit) | `UpdateFailed` honoring `retry-after` |
 | HTTP 403 on device telemetry | Telemetry stops until reload, repair issue, site data continues |
-| Anything else from the client, OAuth transient errors, aiohttp errors | `UpdateFailed` |
+| No answer: a timeout or transport error on an API call, or a token refresh that got no response | `UpdateFailedUnreachable` |
+| Anything else from the client, OAuth transient errors, a token response without a usable token | `UpdateFailed` |
+
+The coordinator logs only the first failure of an outage: at info level for
+`UpdateFailedUnreachable`, at error level for any other `UpdateFailed`. An
+HTTP error status or a body that cannot be parsed is an answer, so it is not
+unreachable. Core raises `OAuth2TokenRequestConnectionError` both for a token
+refresh that got no response and for a response without a usable token; only
+the first has an aiohttp error as its cause, which is how the translator tells
+them apart (see [decisions.md](decisions.md)).
 
 ## Devices and entities
 

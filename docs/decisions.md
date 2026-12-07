@@ -1,5 +1,24 @@
 # Decisions
 
+## 2026-12-06: Unreachable means SolarEdge gave no answer
+
+Core 2026.12 adds `UpdateFailedUnreachable`, a subclass of `UpdateFailed` that
+the coordinator logs at info level instead of error, to raise when the device
+or service cannot be reached
+(https://contributors.home-assistant.io/blog/2026/11/13/update-failed-unreachable/).
+The translator raises it only when no reply came back: a timeout or aiohttp
+transport error on an API call (`SolarEdgeConnectionError`), or a token
+refresh that got no response. An HTTP error status, a 429, or a body that
+cannot be parsed means SolarEdge answered, so those stay `UpdateFailed`, and
+auth failures stay `ConfigEntryAuthFailed`. Core raises
+`OAuth2TokenRequestConnectionError` both when the token request got no
+response and when the response had no usable token or expiry; only the first
+has an aiohttp `ClientError` as its cause, so the translator checks the cause.
+Messages are unchanged: "Error communicating with the SolarEdge API" is still
+true on every path. Rejected: treating every
+`OAuth2TokenRequestConnectionError` as unreachable, which would log a
+malformed token response at info level as if SolarEdge were down.
+
 ## 2026-11-23: Test harness is `pytest-homeassistant`
 
 `pytest-homeassistant-custom-component` stopped at 0.13.375, which pins core

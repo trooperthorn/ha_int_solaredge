@@ -92,11 +92,12 @@ def _assert_absent(secrets: tuple[str, ...], *texts: str) -> None:
             assert secret not in text
 
 
-def _coordinator_errors(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
+def _coordinator_records(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
+    """Records the integration logged at info level or above."""
     return [
         r
         for r in caplog.records
-        if r.levelno >= logging.ERROR and r.name.startswith(COORDINATOR_LOGGER)
+        if r.levelno >= logging.INFO and r.name.startswith(COORDINATOR_LOGGER)
     ]
 
 
@@ -108,7 +109,13 @@ def _fail_overview(mock_api: MockApi, kind: str) -> None:
         mock_api(overview=ClientConnectionError("Cannot connect"))
 
 
-@pytest.mark.parametrize("kind", ["503", "connection"])
+# An HTTP status is an answer and logs an error; no answer at all logs at info level.
+OUTAGES = pytest.mark.parametrize(
+    ("kind", "level"), [("503", logging.ERROR), ("connection", logging.INFO)]
+)
+
+
+@OUTAGES
 async def test_api_key_never_logged(
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
@@ -116,6 +123,7 @@ async def test_api_key_never_logged(
     mock_api: MockApi,
     aioclient_mock: AiohttpClientMocker,
     kind: str,
+    level: int,
 ) -> None:
     """A Fleet Access key stays out of every log line, error string, and URL on failure."""
     caplog.set_level(logging.DEBUG)
@@ -135,12 +143,12 @@ async def test_api_key_never_logged(
         assert API_KEY not in str(url)
         assert headers["X-API-Key"] == API_KEY
 
-    errors = _coordinator_errors(caplog)
-    assert len(errors) == 1
-    assert f"{DOMAIN} {SITE_ID}" in errors[0].getMessage()
+    [record] = _coordinator_records(caplog)
+    assert record.levelno == level
+    assert f"{DOMAIN} {SITE_ID}" in record.getMessage()
 
 
-@pytest.mark.parametrize("kind", ["503", "connection"])
+@OUTAGES
 async def test_oauth_token_never_logged(
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
@@ -149,6 +157,7 @@ async def test_oauth_token_never_logged(
     aioclient_mock: AiohttpClientMocker,
     credentials: None,
     kind: str,
+    level: int,
 ) -> None:
     """A Site Access token stays out of every log line, error string, and URL on failure."""
     caplog.set_level(logging.DEBUG)
@@ -166,10 +175,11 @@ async def test_oauth_token_never_logged(
     for _method, url, _data, headers in aioclient_mock.mock_calls:
         assert ACCESS_TOKEN not in str(url)
         assert headers["Authorization"] == f"Bearer {ACCESS_TOKEN}"
-    assert len(_coordinator_errors(caplog)) == 1
+    [record] = _coordinator_records(caplog)
+    assert record.levelno == level
 
 
-@pytest.mark.parametrize("kind", ["503", "connection"])
+@OUTAGES
 async def test_oauth_refresh_failure_never_logged(
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
@@ -178,6 +188,7 @@ async def test_oauth_refresh_failure_never_logged(
     aioclient_mock: AiohttpClientMocker,
     credentials: None,
     kind: str,
+    level: int,
 ) -> None:
     """A failed token refresh logs neither the refresh token nor the client secret.
 
@@ -204,4 +215,5 @@ async def test_oauth_refresh_failure_never_logged(
     refresh = [c for c in aioclient_mock.mock_calls if c[0] == "POST"]
     assert refresh and refresh[0][2]["refresh_token"] == REFRESH_TOKEN
     _assert_absent(OAUTH_SECRETS, caplog.text, str(coordinator.last_exception))
-    assert len(_coordinator_errors(caplog)) == 1
+    [record] = _coordinator_records(caplog)
+    assert record.levelno == level
