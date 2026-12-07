@@ -23,14 +23,16 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-dev.txt
       # pytest-homeassistant pins the core release it was cut from. The core
-      # pin in requirements-core.txt must name the same version; the assert
-      # below is a static literal so a drift in either file fails the job.
+      # pin in requirements-core.txt must name the same version; the check
+      # below uses a static literal so a drift in either file fails the job.
       - name: Install the test harness
         run: pip install -r requirements-dev.txt
       - name: Install the pinned core
         run: pip install -r requirements-core.txt
+      # Fails unless the installed core is the pinned one and Python is at
+      # least 3.14.2, the floor core 2026.12 and the harness require.
       - name: Verify runtime versions
-        run: python -c "from importlib.metadata import version; import sys; print(version('homeassistant')); assert version('homeassistant') == '2026.11.1'; assert sys.version_info[:2] == (3, 14)"
+        run: python -c "from importlib.metadata import version as v; import sys; print(v('homeassistant'), sys.version); sys.exit(v('homeassistant') != '2026.12.0' or sys.version_info < (3, 14, 2))"
       - name: Lint
         run: ruff check .
       - name: Type check

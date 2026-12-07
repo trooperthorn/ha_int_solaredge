@@ -16,6 +16,8 @@
 - The suite runs on Home Assistant 2026.11.1 with the `pytest-homeassistant`
   harness, replacing `pytest-homeassistant-custom-component`; see
   docs/decisions.md.
+- Requires Home Assistant 2026.12.0 or later. The suite runs on 2026.12.0, and
+  CI also fails on Python older than 3.14.2, which that release requires.
 
 ## 2026.09.29.2
 

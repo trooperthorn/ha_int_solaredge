@@ -63,7 +63,7 @@ Business Pro and Enterprise tiers and are not implemented.
 
 ## Prerequisites
 
-- Home Assistant 2026.9.0 or newer.
+- Home Assistant 2026.12.0 or newer.
 - A SolarEdge developer account at <https://developer.solaredge.com>. The Free
   tier (2,000 credits a month) is enough for one site with the default
   options.

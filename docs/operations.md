@@ -56,10 +56,11 @@ python3.14 -m venv ~/solaredgevenv
 
 The harness is `pytest-homeassistant`, published from home-assistant/core. Each
 release pins the core version it was cut from, so `requirements-dev.txt`
-(harness), `requirements-core.txt` (core), and the version literal asserted in
+(harness), `requirements-core.txt` (core), and the version literal checked in
 `.github/workflows/test.yml` must all name the same release and are bumped
-together. The harness needs Python 3.14.2 or later. `pytest.ini` passes
-`-p no:respx` so Home Assistant installs its httpx alias before respx is
+together. The harness needs Python 3.14.2 or later, the `REQUIRED_PYTHON_VER`
+of core 2026.12, and the same CI step fails on an older Python. `pytest.ini`
+passes `-p no:respx` so Home Assistant installs its httpx alias before respx is
 imported. Then, from the repository root:
 
 ```bash
