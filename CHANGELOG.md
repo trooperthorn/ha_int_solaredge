@@ -22,6 +22,11 @@
   refresh that gets no response), the outage is logged once at info level
   instead of error, through core's `UpdateFailedUnreachable`. An error answer
   from the API is still logged once at error level.
+- The manifest declares the Marketplace category `energy.solar_batteries` and
+  the connectivity `cloud`, the values of the core `solaredge` integration.
+  The README installs through the Marketplace instead of HACS, which Home
+  Assistant blocks from 2026.11, and marks the GitHub-only install steps so
+  the Marketplace page leaves them out.
 
 ## 2026.09.29.2
 
