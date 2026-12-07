@@ -8,16 +8,29 @@ or service cannot be reached
 (https://contributors.home-assistant.io/blog/2026/11/13/update-failed-unreachable/).
 The translator raises it only when no reply came back: a timeout or aiohttp
 transport error on an API call (`SolarEdgeConnectionError`), or a token
-refresh that got no response. An HTTP error status, a 429, or a body that
-cannot be parsed means SolarEdge answered, so those stay `UpdateFailed`, and
-auth failures stay `ConfigEntryAuthFailed`. Core raises
-`OAuth2TokenRequestConnectionError` both when the token request got no
-response and when the response had no usable token or expiry; only the first
-has an aiohttp `ClientError` as its cause, so the translator checks the cause.
-Messages are unchanged: "Error communicating with the SolarEdge API" is still
-true on every path. Rejected: treating every
-`OAuth2TokenRequestConnectionError` as unreachable, which would log a
-malformed token response at info level as if SolarEdge were down.
+refresh that got no response. An HTTP error status, a 429, a TLS failure, or
+a body that cannot be parsed means SolarEdge answered, so those stay
+`UpdateFailed`, and auth failures stay `ConfigEntryAuthFailed`.
+
+A TLS failure, a certificate that fails verification included, means the
+host answered and could not be trusted. It has to stay visible at error
+level, not become one info line that the default log level (WARNING) leaves
+out. aiohttp raises a `ClientSSLError` for it
+(`ClientConnectorCertificateError` for a certificate). The client wraps that
+in `SolarEdgeConnectionError`, and core wraps it in
+`OAuth2TokenRequestConnectionError` for the token endpoint, so the
+translator checks the cause of both for `ClientSSLError` or `ssl.SSLError`.
+
+Core raises `OAuth2TokenRequestConnectionError` both when the token request
+got no response and when the response had no usable token or expiry; only
+the first has an aiohttp `ClientError` as its cause, so the translator
+checks the cause. Messages are unchanged: "Error communicating with the
+SolarEdge API" is still true on every path.
+
+Rejected: treating every `OAuth2TokenRequestConnectionError` as unreachable,
+which would log a malformed token response at info level as if SolarEdge
+were down; and treating a TLS failure as unreachable, which would hide a
+certificate that fails verification.
 
 ## 2026-11-23: Test harness is `pytest-homeassistant`
 

@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, tzinfo
+import ssl
 from typing import TYPE_CHECKING
 
-from aiohttp import ClientError
+from aiohttp import ClientError, ClientSSLError
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import (
     ConfigEntryAuthFailed,
@@ -244,9 +245,20 @@ class _ErrorTranslator:
 
 
 def _unreachable(exc: BaseException) -> bool:
-    """Return whether nothing answered; an HTTP status or an unusable body is an answer."""
+    """Return whether nothing answered.
+
+    An HTTP status, a body that cannot be parsed, and a TLS failure are answers.
+    """
     if isinstance(exc, OAuth2TokenRequestConnectionError):
         # Core also raises this for a token response without a usable token.
         # Only a request that got no response has an aiohttp error as its cause.
-        return isinstance(exc.__cause__, ClientError)
-    return isinstance(exc, SolarEdgeConnectionError)
+        cause = exc.__cause__
+        return isinstance(cause, ClientError) and not _tls_failure(cause)
+    if isinstance(exc, SolarEdgeConnectionError):
+        return not _tls_failure(exc.__cause__)
+    return False
+
+
+def _tls_failure(cause: BaseException | None) -> bool:
+    """Return whether the host answered and TLS failed, certificate checks included."""
+    return isinstance(cause, ClientSSLError | ssl.SSLError)

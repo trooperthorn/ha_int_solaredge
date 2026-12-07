@@ -37,9 +37,12 @@ path by construction, and `tests/test_secrets.py` pins each property:
   identifies the site instead of printing an object address.
 - The coordinator logs one line when an outage starts and nothing further
   until the next success (core behavior): at info level when SolarEdge gave
-  no answer, at error level when it answered with an error. A 429 carries
-  SolarEdge's `Retry-After` into the next attempt and a spent monthly quota
-  waits six hours.
+  no answer, at error level when it answered with an error. A TLS failure,
+  including a certificate that fails verification on the API or the token
+  endpoint, counts as an answer and logs at error level, so it is not hidden
+  below the default WARNING level (`tests/test_coordinator.py` pins both
+  paths). A 429 carries SolarEdge's `Retry-After` into the next attempt and a
+  spent monthly quota waits six hours.
 - A failed token refresh raises an aiohttp error whose text names only the
   token URL; the refresh token and client secret stay in the JSON body.
 

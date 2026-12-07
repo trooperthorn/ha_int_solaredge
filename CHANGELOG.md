@@ -21,7 +21,8 @@
 - When SolarEdge cannot be reached (timeout, connection error, or a token
   refresh that gets no response), the outage is logged once at info level
   instead of error, through core's `UpdateFailedUnreachable`. An error answer
-  from the API is still logged once at error level.
+  from the API, and a TLS failure such as a certificate that fails
+  verification, are still logged once at error level.
 - The manifest declares the Marketplace category `energy.solar_batteries` and
   the connectivity `cloud`, the values of the core `solaredge` integration.
   The README installs through the Marketplace instead of HACS, which Home
