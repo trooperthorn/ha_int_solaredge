@@ -63,7 +63,7 @@ Business Pro and Enterprise tiers and are not implemented.
 
 ## Prerequisites
 
-- Home Assistant 2026.9.0 or newer.
+- Home Assistant 2026.12.0 or newer.
 - A SolarEdge developer account at <https://developer.solaredge.com>. The Free
   tier (2,000 credits a month) is enough for one site with the default
   options.
@@ -79,14 +79,25 @@ Business Pro and Enterprise tiers and are not implemented.
 
 ## Installation
 
-1. In HACS, add this repository as a custom repository of type Integration,
-   then download **SolarEdge Monitoring API v2**.
-2. Restart Home Assistant.
-3. For Site Access only: go to **Settings > Devices & services > three-dot
+<!-- ha-marketplace:exclude-start -->
+### Marketplace
+
+[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=trooperthorn&repository=ha_int_solaredge&category=integration)
+
+1. Open the link above. The Marketplace (**Settings > Marketplace**) offers to
+   add this repository as a custom repository, which needs a GitHub
+   connection.
+2. Install **SolarEdge Monitoring API v2**. A first install loads without a
+   restart; an update asks for one.
+<!-- ha-marketplace:exclude-end -->
+
+### Setup
+
+1. For Site Access only: go to **Settings > Devices & services > three-dot
    menu > Application credentials**, add credentials for **SolarEdge
    Monitoring API v2**, and enter the Client ID and Client Secret of your
    Site Access application.
-4. Go to **Settings > Devices & services > Add integration** and choose
+2. Go to **Settings > Devices & services > Add integration** and choose
    **SolarEdge Monitoring API v2**.
 
 ## Configuration parameters
@@ -150,7 +161,7 @@ sends a notification when the Open alerts sensor rises above zero.
 
 | Symptom | Cause | Resolution |
 | --- | --- | --- |
-| "Add application credentials first" when choosing Site Access | No Client ID and Secret stored | Add them under Application credentials (Installation step 3). |
+| "Add application credentials first" when choosing Site Access | No Client ID and Secret stored | Add them under Application credentials (Setup step 1). |
 | Redirect error after approving | The application's Redirect URI does not match | Set it to `https://my.home-assistant.io/redirect/oauth` in the developer console. |
 | "These credentials cannot read this site" | Wrong Site ID, or the grant covers another site | Enter the Site ID shown on the consent screen, or approve the correct site. |
 | Repair issue "monthly API credits used up" | The developer account's credits are spent | Raise the interval or turn off per-device telemetry; updates resume at the next billing cycle. |
@@ -168,7 +179,8 @@ data with the key and tokens redacted.
    the grant: in the SolarEdge developer console, delete or rotate the Site
    Access application, or revoke the token with
    `POST https://monitoringapi.solaredge.com/v2/oauth2/revoke-token`.
-3. Remove the repository from HACS and restart Home Assistant.
+3. Remove **SolarEdge Monitoring API v2** in the Marketplace, then restart
+   Home Assistant from the repair the Marketplace creates.
 
 ## Quality scale
 

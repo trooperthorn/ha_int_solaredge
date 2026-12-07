@@ -81,7 +81,21 @@ coordinator exceptions:
 | HTTP 429 with `x-ratelimit-remaining-minute` above 0 (credit limit) | Repair issue plus `UpdateFailed` retrying in 6 hours |
 | HTTP 429 otherwise (per-minute limit) | `UpdateFailed` honoring `retry-after` |
 | HTTP 403 on device telemetry | Telemetry stops until reload, repair issue, site data continues |
-| Anything else from the client, OAuth transient errors, aiohttp errors | `UpdateFailed` |
+| No answer: a timeout or a transport error other than TLS on an API call, or a token refresh that got no response | `UpdateFailedUnreachable` |
+| A TLS failure, certificate verification included, on an API call or the token refresh | `UpdateFailed` |
+| Anything else from the client, OAuth transient errors, a token response without a usable token | `UpdateFailed` |
+
+The coordinator logs only the first failure of an outage: at info level for
+`UpdateFailedUnreachable`, at error level for any other `UpdateFailed`. An
+HTTP error status, a TLS failure, or a body that cannot be parsed is an
+answer, so it is not unreachable; a certificate that fails verification stays
+at error level, where it is seen. The translator finds a TLS failure in the
+cause of `SolarEdgeConnectionError` or `OAuth2TokenRequestConnectionError`:
+an aiohttp `ClientSSLError` or an `ssl.SSLError`. Core raises
+`OAuth2TokenRequestConnectionError` both for a token refresh that got no
+response and for a response without a usable token; only the first has an
+aiohttp error as its cause, which is how the translator tells them apart (see
+[decisions.md](decisions.md)).
 
 ## Devices and entities
 
