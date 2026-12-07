@@ -3,12 +3,23 @@
 from __future__ import annotations
 
 from datetime import timedelta
+import logging
+import ssl
+import time
+from typing import Any
 
+from aiohttp import ClientConnectionError, ClientConnectorCertificateError
+from aiohttp.client_reqrep import ConnectionKey
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import (
+    OAuth2TokenRequestConnectionError,
+    OAuth2TokenRequestTransientError,
+)
 from homeassistant.helpers import device_registry as dr, issue_registry as ir
+from homeassistant.helpers.update_coordinator import UpdateFailed, UpdateFailedUnreachable
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
@@ -19,6 +30,8 @@ from custom_components.solaredge_v2.const import (
     DOMAIN,
     ISSUE_CREDIT_LIMIT,
     ISSUE_SCOPE_MISSING,
+    LOGGER,
+    OAUTH2_TOKEN,
 )
 
 from .conftest import SITE, MockApi, load
@@ -28,6 +41,19 @@ POWER = "sensor.example_home_current_power"
 
 def _calls(aioclient_mock: AiohttpClientMocker, suffix: str) -> int:
     return sum(1 for c in aioclient_mock.mock_calls if str(c[1]).split("?")[0] == f"{SITE}{suffix}")
+
+
+def _records(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
+    """Records the coordinator logged at info level or above."""
+    return [r for r in caplog.records if r.name == LOGGER.name and r.levelno >= logging.INFO]
+
+
+def _certificate_error() -> ClientConnectorCertificateError:
+    """The error aiohttp raises when the server certificate fails verification."""
+    key = ConnectionKey("monitoringapi.solaredge.com", 443, True, True, None, None, None)
+    return ClientConnectorCertificateError(
+        key, ssl.SSLCertVerificationError(1, "certificate verify failed: unable to get local issuer certificate")
+    )
 
 
 async def _setup(hass: HomeAssistant, entry: MockConfigEntry) -> None:
@@ -117,6 +143,104 @@ async def test_rate_limit_and_transport_errors(
     mock_api()
     await _tick(hass, freezer, 60)
     assert hass.states.get(POWER).state == "4310.7"
+
+
+@pytest.mark.parametrize(
+    ("override", "unreachable"),
+    [
+        pytest.param(ClientConnectionError("Cannot connect"), True, id="connection"),
+        pytest.param(TimeoutError(), True, id="timeout"),
+        pytest.param(_certificate_error(), False, id="certificate"),
+        pytest.param(503, False, id="server_error"),
+        pytest.param(403, False, id="forbidden"),
+        pytest.param(429, False, id="rate_limited"),
+    ],
+)
+async def test_unreachable_only_when_the_api_gave_no_answer(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    mock_api: MockApi,
+    api_key_entry: MockConfigEntry,
+    override: int | Exception,
+    unreachable: bool,
+) -> None:
+    """A timeout or transport error logs at info level; an HTTP error status or a TLS failure is an answer."""
+    await _setup(hass, api_key_entry)
+    caplog.set_level(logging.INFO)
+    caplog.clear()
+    mock_api(overview=override)
+    await _tick(hass, freezer, 60)
+
+    err = api_key_entry.runtime_data.last_exception
+    assert isinstance(err, UpdateFailed)
+    assert isinstance(err, UpdateFailedUnreachable) is unreachable
+    [record] = _records(caplog)
+    assert record.levelno == (logging.INFO if unreachable else logging.ERROR)
+
+
+@pytest.mark.parametrize(
+    ("response", "core_error", "unreachable"),
+    [
+        pytest.param(
+            {"exc": ClientConnectionError("Cannot connect")},
+            OAuth2TokenRequestConnectionError,
+            True,
+            id="no_response",
+        ),
+        pytest.param(
+            {"exc": _certificate_error()},
+            OAuth2TokenRequestConnectionError,
+            False,
+            id="certificate",
+        ),
+        pytest.param(
+            {"json": {"token_type": "Bearer", "expires_in": 7200}},
+            OAuth2TokenRequestConnectionError,
+            False,
+            id="no_access_token",
+        ),
+        pytest.param(
+            {"json": {"access_token": "new", "token_type": "Bearer", "expires_in": "soon"}},
+            OAuth2TokenRequestConnectionError,
+            False,
+            id="bad_expiry",
+        ),
+        pytest.param(
+            {"status": 503, "json": {"error": "temporarily_unavailable"}},
+            OAuth2TokenRequestTransientError,
+            False,
+            id="server_error",
+        ),
+    ],
+)
+async def test_unreachable_only_when_the_token_endpoint_gave_no_answer(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    mock_api: MockApi,
+    aioclient_mock: AiohttpClientMocker,
+    oauth_entry: MockConfigEntry,
+    response: dict[str, Any],
+    core_error: type[Exception],
+    unreachable: bool,
+) -> None:
+    """Core raises one connection error for no response, a TLS failure, and a response without a usable token."""
+    await _setup(hass, oauth_entry)
+    hass.config_entries.async_update_entry(
+        oauth_entry, data={**oauth_entry.data, "token": {**oauth_entry.data["token"], "expires_at": time.time() - 10}}
+    )
+    aioclient_mock.post(OAUTH2_TOKEN, **response)
+    caplog.set_level(logging.INFO)
+    caplog.clear()
+    await _tick(hass, freezer, 60)
+
+    err = oauth_entry.runtime_data.last_exception
+    assert isinstance(err, UpdateFailed)
+    assert type(err.__cause__) is core_error
+    assert isinstance(err, UpdateFailedUnreachable) is unreachable
+    [record] = _records(caplog)
+    assert record.levelno == (logging.INFO if unreachable else logging.ERROR)
 
 
 async def test_auth_failure_during_update_starts_reauth(

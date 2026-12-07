@@ -16,6 +16,18 @@
 - The suite runs on Home Assistant 2026.11.1 with the `pytest-homeassistant`
   harness, replacing `pytest-homeassistant-custom-component`; see
   docs/decisions.md.
+- Requires Home Assistant 2026.12.0 or later. The suite runs on 2026.12.0, and
+  CI also fails on Python older than 3.14.2, which that release requires.
+- When SolarEdge cannot be reached (timeout, connection error, or a token
+  refresh that gets no response), the outage is logged once at info level
+  instead of error, through core's `UpdateFailedUnreachable`. An error answer
+  from the API, and a TLS failure such as a certificate that fails
+  verification, are still logged once at error level.
+- The manifest declares the Marketplace category `energy.solar_batteries` and
+  the connectivity `cloud`, the values of the core `solaredge` integration.
+  The README installs through the Marketplace instead of HACS, which Home
+  Assistant blocks from 2026.11, and marks the GitHub-only install steps so
+  the Marketplace page leaves them out.
 
 ## 2026.09.29.2
 

@@ -1,10 +1,16 @@
 {
   "domain": "solaredge_v2",
   "name": "SolarEdge Monitoring API v2",
+  "categories": [
+    "energy.solar_batteries"
+  ],
   "codeowners": [
     "@trooperthorn"
   ],
   "config_flow": true,
+  "connectivity": [
+    "cloud"
+  ],
   "dependencies": [
     "application_credentials"
   ],
