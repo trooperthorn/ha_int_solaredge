@@ -109,19 +109,54 @@ async def test_credit_limit_raises_issue(
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
     mock_api: MockApi,
+    aioclient_mock: AiohttpClientMocker,
     api_key_entry: MockConfigEntry,
 ) -> None:
-    """Exhausted credits create a repair issue that clears after the next success."""
+    """Exhausted credits raise a repair issue and hold the next attempt for six hours.
+
+    The polling interval is 60 minutes, so an attempt before the six hours are up
+    would spend credits the quota no longer has. The issue clears on the next success.
+    """
     await _setup(hass, api_key_entry)
     issue_id = f"{ISSUE_CREDIT_LIMIT}_{api_key_entry.entry_id}"
     mock_api(headers={"x-ratelimit-remaining-minute": "3"}, overview=429)
     await _tick(hass, freezer, 60)
     assert hass.states.get(POWER).state == STATE_UNAVAILABLE
     assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is not None
+
     mock_api()
-    await _tick(hass, freezer, 6 * 60)
+    await _tick(hass, freezer, 6 * 60 - 1)
+    assert _calls(aioclient_mock, "/overview") == 0
+    assert hass.states.get(POWER).state == STATE_UNAVAILABLE
+    await _tick(hass, freezer, 2)
+    assert _calls(aioclient_mock, "/overview") == 1
     assert hass.states.get(POWER).state == "4310.7"
     assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
+
+
+async def test_rate_limit_waits_for_retry_after(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    mock_api: MockApi,
+    aioclient_mock: AiohttpClientMocker,
+    api_key_entry: MockConfigEntry,
+) -> None:
+    """A per-minute 429 retries when SolarEdge's Retry-After says, not at the next interval.
+
+    Retrying earlier would hit the same per-minute limit, and waiting for the
+    60-minute interval would leave the entities unavailable for an hour.
+    """
+    await _setup(hass, api_key_entry)
+    mock_api(headers={"x-ratelimit-remaining-minute": "0", "retry-after": "300"}, overview=429)
+    await _tick(hass, freezer, 60)
+    assert hass.states.get(POWER).state == STATE_UNAVAILABLE
+
+    mock_api()
+    await _tick(hass, freezer, 4)
+    assert _calls(aioclient_mock, "/overview") == 0
+    await _tick(hass, freezer, 2)
+    assert _calls(aioclient_mock, "/overview") == 1
+    assert hass.states.get(POWER).state == "4310.7"
 
 
 async def test_rate_limit_and_transport_errors(
@@ -373,6 +408,12 @@ async def test_windows_are_utc_instants_of_site_time(
 
     assert query("/power")["from"] == "2026-09-29T17:05:00Z"
     assert query("/power")["to"] == "2026-09-29T18:05:00Z"
-    assert query("/inverters/telemetry")["from"] == "2026-09-29T05:00:00Z"
-    assert query("/inverters/telemetry")["to"] == "2026-09-29T18:05:00Z"
+    # docs/protocol.md lists meter and storage telemetry as the same request as
+    # inverter telemetry: HOUR from midnight site time (05:00Z in Chicago) to now.
+    for kind in ("inverters", "meters", "storage"):
+        assert query(f"/{kind}/telemetry") == {
+            "resolution": "HOUR",
+            "from": "2026-09-29T05:00:00Z",
+            "to": "2026-09-29T18:05:00Z",
+        }
     assert query("/energy")["from"] == "2021-04-01T05:00:00Z"

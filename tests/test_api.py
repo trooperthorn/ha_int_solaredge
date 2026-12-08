@@ -42,10 +42,16 @@ def _client(hass: HomeAssistant) -> SolarEdgeClient:
     return SolarEdgeClient(async_get_clientsession(hass), ApiKeyAuth("test-key"))
 
 
+def _query(aioclient_mock: AiohttpClientMocker, url: str) -> dict[str, str]:
+    """Return the query of the only request whose URL, without its query string, is url."""
+    [call] = [c for c in aioclient_mock.mock_calls if str(c[1]).split("?")[0] == url]
+    return dict(call[1].query)
+
+
 async def test_reads_every_endpoint(
     hass: HomeAssistant, mock_api: MockApi, aioclient_mock: AiohttpClientMocker
 ) -> None:
-    """Each call parses its fixture, sends the key as a header, and never in the URL."""
+    """Each call parses its fixture, sends the documented query, and sends the key only as a header."""
     client = _client(hass)
     sites = await client.async_get_sites()
     assert [s.site_id for s in sites] == [SITE_ID, 7654321]
@@ -85,18 +91,24 @@ async def test_reads_every_endpoint(
         assert "test-key" not in str(url)
     device_call = next(c for c in aioclient_mock.mock_calls if str(c[1]).startswith(f"{SITE}/devices"))
     assert device_call[1].query.getall("types") == ["INVERTER", "METER", "BATTERY"]
-    energy_call = next(c for c in aioclient_mock.mock_calls if str(c[1]).startswith(f"{SITE}/energy"))
-    assert energy_call[1].query["from"] == "2021-04-01T00:00:00Z"
-    assert energy_call[1].query["resolution"] == "YEAR"
-    power_call = next(c for c in aioclient_mock.mock_calls if str(c[1]).startswith(f"{SITE}/power"))
-    assert dict(power_call[1].query) == {
-        "resolution": "QUARTER_HOUR",
-        "unit": "W",
-        "from": "2026-09-29T00:00:00Z",
-        "to": "2026-09-29T13:05:00Z",
+
+    # docs/protocol.md marks each of these parameter sets as tested. Comparing the
+    # whole query catches a parameter that is dropped, renamed, or added.
+    window = {"from": "2026-09-29T00:00:00Z", "to": "2026-09-29T13:05:00Z"}
+    # Two sites is a short page, so the loop stops after one request.
+    assert _query(aioclient_mock, f"{BASE_URL}/sites") == {"page": "1", "sites-in-page": "1000"}
+    assert _query(aioclient_mock, SITE) == {}
+    assert _query(aioclient_mock, f"{SITE}/overview") == {}
+    assert _query(aioclient_mock, f"{SITE}/power") == {"resolution": "QUARTER_HOUR", "unit": "W", **window}
+    assert _query(aioclient_mock, f"{SITE}/energy") == {
+        "resolution": "YEAR",
+        "unit": "WH",
+        "from": "2021-04-01T00:00:00Z",
+        "to": window["to"],
     }
-    inverter_call = next(c for c in aioclient_mock.mock_calls if "/inverters/" in str(c[1]))
-    assert inverter_call[1].query["resolution"] == "HOUR"
+    assert _query(aioclient_mock, f"{SITE}/alerts") == {"only-open": "true", "alerts-in-page": "100"}
+    for kind in ("inverters", "meters", "storage"):
+        assert _query(aioclient_mock, f"{SITE}/{kind}/telemetry") == {"resolution": "HOUR", **window}
 
 
 async def test_site_list_pages(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -194,6 +206,7 @@ async def test_unexpected_shapes_are_empty(hass: HomeAssistant, aioclient_mock: 
 def test_units_and_parsing() -> None:
     """Unit conversion, timestamp parsing, and defensive parsing of odd values."""
     assert to_watts(2, "kw") == 2000
+    assert to_watts(1, "MW") == 1e6
     assert to_watts(2, "WH") is None
     assert to_watts(None, "W") is None
     assert to_watt_hours(1, "GWH") == 1e9

@@ -9,18 +9,28 @@ of that path for both access types, under the failures the coordinator maps.
 
 from __future__ import annotations
 
-from datetime import timedelta
+from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime, timedelta
+from functools import partial
 import logging
 import time
+from typing import Any
 
 from aiohttp import ClientConnectionError
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.const import CONF_API_KEY, STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
-from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
+from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker, AiohttpClientMockResponse
 
+from custom_components.solaredge_v2.api import (
+    ApiKeyAuth,
+    DeviceType,
+    SolarEdgeClient,
+    SolarEdgeResponseError,
+)
 from custom_components.solaredge_v2.const import (
     AUTH_TYPE_API_KEY,
     AUTH_TYPE_OAUTH,
@@ -173,7 +183,7 @@ async def test_oauth_token_never_logged(
 
     _assert_absent(OAUTH_SECRETS, caplog.text, str(coordinator.last_exception))
     for _method, url, _data, headers in aioclient_mock.mock_calls:
-        assert ACCESS_TOKEN not in str(url)
+        _assert_absent(OAUTH_SECRETS, str(url))
         assert headers["Authorization"] == f"Bearer {ACCESS_TOKEN}"
     [record] = _coordinator_records(caplog)
     assert record.levelno == level
@@ -213,7 +223,88 @@ async def test_oauth_refresh_failure_never_logged(
     assert coordinator.last_exception is not None
 
     refresh = [c for c in aioclient_mock.mock_calls if c[0] == "POST"]
-    assert refresh and refresh[0][2]["refresh_token"] == REFRESH_TOKEN
+    assert refresh
+    # The harness's ClientResponseError names a placeholder URL rather than the
+    # request's, so the log and last_exception checks below cannot see a secret
+    # placed in the token URL. The request URL itself has to be checked: it must be
+    # the bare token URL, with both secrets in the JSON body.
+    for _method, url, data, _headers in refresh:
+        assert str(url) == OAUTH2_TOKEN
+        assert (data["refresh_token"], data["client_secret"]) == (REFRESH_TOKEN, CLIENT_SECRET)
+    for _method, url, _data, _headers in aioclient_mock.mock_calls:
+        _assert_absent(OAUTH_SECRETS, str(url))
     _assert_absent(OAUTH_SECRETS, caplog.text, str(coordinator.last_exception))
     [record] = _coordinator_records(caplog)
     assert record.levelno == level
+
+
+# Every route the API client calls, by its name in the mock_api fixture.
+ROUTES = ("sites", "site", "overview", "power", "energy", "alerts", "devices", "inverters", "meters", "storage")
+
+
+@pytest.mark.parametrize(
+    ("status", "headers"),
+    [
+        pytest.param(None, None, id="ok"),
+        pytest.param(401, None, id="unauthorized"),
+        pytest.param(403, None, id="forbidden"),
+        pytest.param(429, {"x-ratelimit-remaining-minute": "0", "retry-after": "30"}, id="rate_limited"),
+        pytest.param(429, {"x-ratelimit-remaining-minute": "3"}, id="credit_limit"),
+        pytest.param(503, None, id="server_error"),
+    ],
+)
+async def test_api_client_never_calls_raise_for_status(
+    hass: HomeAssistant,
+    monkeypatch: pytest.MonkeyPatch,
+    mock_api: MockApi,
+    status: int | None,
+    headers: dict[str, str] | None,
+) -> None:
+    """The API client builds its error text from the HTTP status and problem detail alone.
+
+    aiohttp's ClientResponseError prints the request URL, which is how the core V1
+    integration leaked its key. Every client method is checked, on success and on
+    each error status, for a direct raise_for_status() call and for asking aiohttp
+    to make one. The token request in application_credentials.py does call it and
+    is covered by the refresh test above.
+    """
+    checked: list[object] = []
+    monkeypatch.setattr(AiohttpClientMockResponse, "raise_for_status", lambda self: checked.append(self))
+    session = async_get_clientsession(hass)
+    request = session._request
+    sent: list[dict[str, Any]] = []
+
+    async def _recording_request(*args: Any, **kwargs: Any) -> Any:
+        sent.append(kwargs)
+        return await request(*args, **kwargs)
+
+    # The harness binds its mock the same way, because ClientSession warns on setattr.
+    object.__setattr__(session, "_request", _recording_request)
+    if status is not None:
+        mock_api(headers=headers, **dict.fromkeys(ROUTES, status))
+    client = SolarEdgeClient(session, ApiKeyAuth(API_KEY))
+    start, end = datetime(2026, 9, 29, tzinfo=UTC), datetime(2026, 9, 29, 12, tzinfo=UTC)
+    calls: list[Callable[[], Awaitable[object]]] = [
+        client.async_get_sites,
+        partial(client.async_get_site, SITE_ID),
+        partial(client.async_get_overview, SITE_ID),
+        partial(client.async_get_power, SITE_ID, start, end),
+        partial(client.async_get_lifetime_energy, SITE_ID, start, end),
+        partial(client.async_get_devices, SITE_ID, list(DeviceType)),
+        partial(client.async_get_open_alerts, SITE_ID),
+        partial(client.async_get_inverter_telemetry, SITE_ID, start, end),
+        partial(client.async_get_meter_telemetry, SITE_ID, start, end),
+        partial(client.async_get_storage_telemetry, SITE_ID, start, end),
+    ]
+
+    for call in calls:
+        if status is None:
+            await call()
+            continue
+        with pytest.raises(SolarEdgeResponseError) as info:
+            await call()
+        assert str(info.value) == f"HTTP {status}: mocked"
+
+    assert len(sent) == len(ROUTES)
+    assert not any(kwargs.get("raise_for_status") for kwargs in sent)
+    assert checked == []
