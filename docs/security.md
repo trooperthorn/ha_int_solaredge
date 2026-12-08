@@ -26,13 +26,19 @@ On 2026-10-09 the core `solaredge` integration (V1 API) wrote its site API key
 to the Home Assistant log: V1 carries the key in the query string, aiohttp's
 `ClientResponseError` prints the full request URL, and the generic coordinator
 logs `str(err)` when an update fails. This integration stays clear of that
-path by construction, and `tests/test_secrets.py` pins each property:
+path by construction. `tests/test_secrets.py` pins each property below,
+except where an item names `tests/test_coordinator.py`:
 
 - Credentials travel only in headers (`X-API-Key` or `Authorization`), so a
   URL in any error text carries no secret.
-- The client never calls `raise_for_status()` on API responses. It builds its
-  own error text from the HTTP status and the problem detail the API returns,
-  so header values are never part of an exception string.
+- The Monitoring API client (`api/client.py`) never calls
+  `raise_for_status()`, neither directly nor by asking aiohttp to, on success
+  or on any error status. It builds its own error text from the HTTP status
+  and the problem detail the API returns, so header values are never part of
+  an exception string. The token request in `application_credentials.py` is
+  the one place that does call it, as core's OAuth2 helper does, because core
+  maps the resulting aiohttp error to a retry or a reauth; the last item
+  covers what that error can carry.
 - The coordinator is named `solaredge_v2 <site id>`, so a failure log line
   identifies the site instead of printing an object address.
 - The coordinator logs one line when an outage starts and nothing further
@@ -42,16 +48,20 @@ path by construction, and `tests/test_secrets.py` pins each property:
   endpoint, counts as an answer and logs at error level, so it is not hidden
   below the default WARNING level (`tests/test_coordinator.py` pins both
   paths). A 429 carries SolarEdge's `Retry-After` into the next attempt and a
-  spent monthly quota waits six hours.
+  spent monthly quota waits six hours, with no attempt before either wait is
+  over (`tests/test_coordinator.py` pins both waits).
 - A failed token refresh raises an aiohttp error whose text names only the
-  token URL; the refresh token and client secret stay in the JSON body.
+  token URL; the refresh token and client secret stay in the JSON body. The
+  test checks the refresh request itself, because the aiohttp error the test
+  harness raises names a placeholder URL instead of the one requested.
 
 The tests set the capture level to DEBUG, fail the site call with a 503 and
 with a transport error, fail the token refresh the same two ways, and assert
 that the API key, access token, refresh token, and client secret appear in no
-captured record, in no `last_exception`, and in no request URL, and that the
-integration logged exactly one line at info level or above: error for the
-503, info for the transport error. They were
+captured record, in no `last_exception`, and in no request URL, that the
+refresh request goes to the bare token URL with both secrets in its body, and
+that the integration logged exactly one line at info level or above: error
+for the 503, info for the transport error. They were
 checked against a deliberate leak (interpolating the request headers into the
 client's error text), which they catch.
 

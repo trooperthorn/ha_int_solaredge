@@ -13,6 +13,12 @@
   docs/security.md (Logs) and docs/decisions.md.
 - Test fixture `mock_api` accepts an exception to fail a route at the
   transport level.
+- Added tests for the properties docs/security.md and docs/protocol.md
+  described as tested without an assertion behind them: the API client never
+  calls `raise_for_status()`, a 429 retries after its `Retry-After` and a
+  spent monthly quota after six hours with no earlier attempt, a token refresh
+  keeps the refresh token and client secret out of the request URL, and every
+  documented query parameter and the `MW` power unit is checked.
 - The suite runs on Home Assistant 2026.11.1 with the `pytest-homeassistant`
   harness, replacing `pytest-homeassistant-custom-component`; see
   docs/decisions.md.
