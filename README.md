@@ -99,6 +99,11 @@ Business Pro and Enterprise tiers and are not implemented.
    Site Access application.
 2. Go to **Settings > Devices & services > Add integration** and choose
    **SolarEdge Monitoring API v2**.
+3. For Site Access, choose **Sign in, then paste the address SolarEdge
+   redirected to**. Open the sign-in link, approve the site, then copy the
+   address of the page you land on and paste it into Home Assistant. That page
+   shows an error ("This link has invalid parameters"); see
+   [Troubleshooting](#troubleshooting) for why. Then enter the Site ID.
 
 ## Configuration parameters
 
@@ -162,7 +167,8 @@ sends a notification when the Open alerts sensor rises above zero.
 | Symptom | Cause | Resolution |
 | --- | --- | --- |
 | "Add application credentials first" when choosing Site Access | No Client ID and Secret stored | Add them under Application credentials (Setup step 1). |
-| Redirect error after approving | The application's Redirect URI does not match | Set it to `https://my.home-assistant.io/redirect/oauth` in the developer console. |
+| After approving in SolarEdge, the browser shows "This link has invalid parameters" (my.home-assistant.io) or "Missing state parameter", and setup never finishes | SolarEdge redirects back with only `code` and `site_id`. It leaves out the `state` value that Home Assistant's automatic OAuth return needs, so the redirect cannot resume the setup. | Do not close that page. In the setup dialog choose **Sign in, then paste the address SolarEdge redirected to**, copy the whole address of the error page from the browser's address bar (it contains `code=`), and paste it. The code works once and expires within minutes; if the paste is refused, open the sign-in link again for a fresh one. Reauthentication and reconfiguration offer the same step. |
+| After approving in SolarEdge, the browser shows "404: Not Found" on your own Home Assistant address, for example at `/api/solaredge_v2/callback` | The Redirect URI registered for the application in the SolarEdge developer console points at a path Home Assistant does not serve. The 404 comes from Home Assistant, not from the SolarEdge API. This integration has no callback address of its own. | Set the Redirect URI to `https://my.home-assistant.io/redirect/oauth` in the developer console, start setup again, and use the paste step described above. |
 | "These credentials cannot read this site" | Wrong Site ID, or the grant covers another site | Enter the Site ID shown on the consent screen, or approve the correct site. |
 | Repair issue "monthly API credits used up" | The developer account's credits are spent | Raise the interval or turn off per-device telemetry; updates resume at the next billing cycle. |
 | Repair issue "device telemetry not permitted" | The grant lacks `DEVICE_DATA` | Reconfigure and approve both scopes, or turn telemetry off. |

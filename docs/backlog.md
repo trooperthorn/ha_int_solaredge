@@ -1,8 +1,10 @@
 # Backlog
 
 - 2026-09-29: Verify against the live API with a real Site Access grant: that
-  SolarEdge Connect echoes `state` and tolerates `response_type` and
-  `redirect_uri` on the authorize URL; that repeated `types` parameters return
+  the paste step completes setup and reauthentication (users report that
+  SolarEdge Connect does not echo `state`, see decisions.md 2026-12-14); that
+  it tolerates `response_type` and `redirect_uri` on the authorize URL and
+  whether the token endpoint checks `redirect_uri`; that repeated `types` parameters return
   meters and batteries; that `YEAR` energy from the installation date sums to
   the portal's lifetime figure; the meaning of the `PERCENTAGE_100` unit. Each
   is marked unverified in [protocol.md](protocol.md).

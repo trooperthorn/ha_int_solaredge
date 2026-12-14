@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Fixed Site Access setup, reauthentication, and reconfiguration never
+  finishing. SolarEdge Connect redirects back with `code` and `site_id` but no
+  `state`, so Home Assistant's automatic OAuth return cannot resume the flow.
+  The flow now offers a step where you paste the address SolarEdge redirected
+  to; the automatic return is still available. The Site ID is still asked for
+  and checked with `GET /sites/{id}`. Stored entry data is unchanged.
 - Fixed setup failing with HTTP 400 `Failed to convert [...] to required type
   [Instant] for field [from]`. The V2 API requires `from`/`to` as instants with
   a zone; window bounds are still computed in site wall-clock time but are now

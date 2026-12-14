@@ -39,7 +39,7 @@ has been verified against the live API yet; see [backlog.md](backlog.md).
 | Access tokens last 7,200 seconds; each refresh returns a new refresh token and invalidates the old one. | Documented |
 | Refresh tokens are valid 30 days. | Documented (homeowner guide) |
 | The callback carries `code`, `site_id`, and optionally `external_id`. | Documented |
-| SolarEdge Connect echoes the `state` parameter back on the callback. | Unverified. The homeowner guide's example shows it, the authentication page does not mention it. Home Assistant's callback requires it. |
+| SolarEdge Connect does not echo the `state` parameter back on the callback. | Reported by users (issue 6 and duplicates), not verified by the maintainer against the live service. The homeowner guide's example shows `state`. Home Assistant's callback requires it, so the flow also accepts the pasted redirect address. |
 | SolarEdge Connect accepts or ignores the extra `response_type` and `redirect_uri` parameters Home Assistant adds to the authorize URL. | Unverified |
 | `GET /sites` and `GET /alerts` accept only an API key, not an OAuth token. | Documented (OpenAPI `security` per operation) |
 | Revocation: `POST /v2/oauth2/revoke-token` with `{"token": ...}`. | Documented, not used |

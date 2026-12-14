@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 import logging
+import re
 from typing import Any, override
+from urllib.parse import parse_qs
 
 from homeassistant.config_entries import (
     SOURCE_REAUTH,
@@ -15,6 +17,7 @@ from homeassistant.config_entries import (
 )
 from homeassistant.const import CONF_API_KEY, CONF_TOKEN
 from homeassistant.core import callback
+from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import config_entry_oauth2_flow
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
@@ -30,6 +33,7 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
 )
 import probatio
+from yarl import URL
 
 from .api import (
     ApiKeyAuth,
@@ -70,6 +74,8 @@ SITE_ID_SCHEMA = probatio.Schema(
         )
     }
 )
+CONF_REDIRECT_URL = "redirect_url"
+REDIRECT_URL_SCHEMA = probatio.Schema({probatio.Required(CONF_REDIRECT_URL): TextSelector()})
 
 
 class _StaticToken:
@@ -94,6 +100,7 @@ class SolarEdgeFlowHandler(
         self._oauth_data: dict[str, Any] = {}
         self._api_key: str | None = None
         self._sites: list[SiteSummary] = []
+        self._authorize_url: str | None = None
 
     @property
     @override
@@ -120,6 +127,61 @@ class SolarEdgeFlowHandler(
     ) -> ConfigFlowResult:
         """Start the Site Access OAuth flow."""
         return await self.async_step_pick_implementation()
+
+    @override
+    async def async_step_auth(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Offer both ways back from SolarEdge; core's callback resumes here."""
+        if user_input is not None:
+            return await super().async_step_auth(user_input)
+        return await self.async_step_auth_method()
+
+    async def async_step_auth_method(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Choose between pasting the redirect address and the automatic return."""
+        return self.async_show_menu(
+            step_id="auth_method", menu_options=["auth_paste", "auth_external"]
+        )
+
+    async def async_step_auth_external(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Use core's external step, which needs SolarEdge to return `state`."""
+        return await super().async_step_auth()
+
+    async def async_step_auth_paste(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Take the authorization code from the address SolarEdge redirected to."""
+        if self._authorize_url is None:
+            external = await super().async_step_auth()
+            if external["type"] is not FlowResultType.EXTERNAL_STEP:
+                return external
+            self._authorize_url = external["url"]
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            code, error = _parse_redirect(user_input[CONF_REDIRECT_URL])
+            if error is not None:
+                self.external_data = {"error": error}
+                return await self.async_step_authorize_rejected()
+            if code is not None:
+                self.external_data = {
+                    "code": code,
+                    "state": {
+                        "flow_id": self.flow_id,
+                        "redirect_uri": URL(self._authorize_url).query["redirect_uri"],
+                    },
+                }
+                return await self.async_step_creation()
+            errors[CONF_REDIRECT_URL] = "no_code"
+        return self.async_show_form(
+            step_id="auth_paste",
+            data_schema=REDIRECT_URL_SCHEMA,
+            errors=errors,
+            description_placeholders={"authorize_url": self._authorize_url},
+        )
 
     @override
     async def async_oauth_create_entry(self, data: dict[str, Any]) -> ConfigFlowResult:
@@ -285,6 +347,15 @@ class SolarEdgeFlowHandler(
         except SolarEdgeError as err:
             return {"base": _error_key(err)}, None
         return {}, metadata
+
+
+def _parse_redirect(value: str) -> tuple[str | None, str | None]:
+    """Return (code, error) from a pasted redirect address, query string, or bare code."""
+    value = value.strip()
+    if value and not re.search(r"[\s/?=&#]", value):
+        return value, None
+    query = parse_qs(value.partition("#")[0].rpartition("?")[2])
+    return query.get("code", [None])[0], query.get("error", [None])[0]
 
 
 def _error_key(err: SolarEdgeError) -> str:
