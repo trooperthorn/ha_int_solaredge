@@ -6,7 +6,8 @@
 | --- | --- | --- | --- |
 | Home Assistant to `monitoringapi.solaredge.com` | API key or bearer token, site ID | HTTPS through Home Assistant's shared aiohttp session with certificate verification; credentials only in headers | Enforced by the client: no code path puts a credential in a URL, and tests assert that neither credential appears in any request URL, log line, or error message (see Logs below) |
 | Browser to `connect.solaredge.com` | The user's mySolarEdge sign-in | SolarEdge's consent screen; Home Assistant never sees the password | Enforced by SolarEdge |
-| OAuth callback to Home Assistant | Authorization code and signed `state` | Home Assistant verifies the JWT `state` before accepting a code | Enforced by core |
+| OAuth callback to Home Assistant (automatic return) | Authorization code and signed `state` | Home Assistant verifies the JWT `state` before accepting a code | Enforced by core |
+| Redirect address pasted into the flow | Authorization code | Only a signed-in Home Assistant user who holds the flow can submit it; nothing binds the code to the flow cryptographically, so a user can be talked into pasting someone else's address. The `site_id` in the address is ignored: a new entry asks for the Site ID and reauthentication uses the stored one, both checked with `GET /sites/{id}`. No unauthenticated endpoint is added. | Enforced by the flow, tested |
 | Config entry storage | API key, access and refresh tokens, client secret (in application credentials) | `.storage` files readable by anything running as the Home Assistant user | Not protected against other code in the same process or on the same host |
 
 ## Credential scope

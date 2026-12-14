@@ -15,6 +15,24 @@
       "pick_implementation": {
         "title": "Pick authentication method"
       },
+      "auth_method": {
+        "title": "Sign in to SolarEdge",
+        "description": "SolarEdge sends the browser back without the value Home Assistant needs to continue by itself, so the page you land on after approving usually shows an error such as \"This link has invalid parameters\". Choose the first option and paste that page's address here instead.",
+        "menu_options": {
+          "auth_paste": "Sign in, then paste the address SolarEdge redirected to (recommended)",
+          "auth_external": "Sign in and return automatically (fails while SolarEdge omits `state`)"
+        }
+      },
+      "auth_paste": {
+        "title": "Paste the SolarEdge redirect address",
+        "description": "1. [Open the SolarEdge sign-in page]({authorize_url}) in a new tab, sign in and approve the site.\n2. The browser is sent to a page that shows an error, for example \"This link has invalid parameters\" on my.home-assistant.io. That is expected. Do not close it.\n3. Copy the whole address of that page from the address bar (it contains `code=`) and paste it below.\n\nThe code in the address can be used once and expires within minutes, so paste it right away.",
+        "data": {
+          "redirect_url": "Redirect address"
+        },
+        "data_description": {
+          "redirect_url": "The full address of the page SolarEdge sent the browser to, or only its code value."
+        }
+      },
       "site": {
         "title": "SolarEdge site",
         "description": "Enter the Site ID you approved on the SolarEdge consent screen. It is the number in the monitoring portal address and in the site_id value of the page SolarEdge redirected to.",
@@ -71,6 +89,7 @@
       "site_forbidden": "These credentials cannot read this site. Check the Site ID and the scopes granted.",
       "credit_limit": "The developer account has used its monthly API credits.",
       "no_sites": "The API key has access to no sites.",
+      "no_code": "That address has no authorization code. Copy the whole address of the page SolarEdge redirected to, including the part after the question mark.",
       "unknown": "Unexpected error."
     },
     "abort": {

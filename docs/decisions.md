@@ -155,3 +155,26 @@ each remediation item against this integration:
 
 The property is now enforced by test rather than by review; see
 [security.md](security.md).
+
+## 2026-12-14: Complete Site Access by pasting the redirect address
+
+Users report that SolarEdge Connect redirects with `code` and `site_id` and
+no `state`. Core's callback view and my.home-assistant.io both refuse a
+redirect without `state`, so the flow could not finish (issue 6). After
+choosing the implementation the flow now shows a menu: paste the address
+SolarEdge redirected to, or core's external step. The paste step takes only
+`code` from the address and hands it to core's `async_step_creation` with the
+`redirect_uri` that was put in the authorize URL, so token exchange, entry
+data, and error handling are core's.
+
+- Rejected: a paste-only form in place of the external step. Core validates
+  input against the current step's schema, so the callback's `state` and
+  `code` would be refused if SolarEdge starts echoing `state`.
+- Rejected: an unauthenticated view that resumes the one pending flow.
+  Anyone who can reach Home Assistant could inject or burn a code.
+- Not done: a callback keyed on SolarEdge's `external_id`. It needs an
+  instance-specific Redirect URI and the echo is unverified.
+- The `site_id` in the pasted address is neither used nor prefilled, so the
+  2026-09-29 decision to ask for the Site ID stands.
+
+Not verified against the live service.
