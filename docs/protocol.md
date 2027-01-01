@@ -53,7 +53,7 @@ has been verified against the live API yet; see [backlog.md](backlog.md).
 | `GET /sites/{id}/overview` | none; defaults to midnight today site time until now | Documented, tested |
 | `GET /sites/{id}/power` | `resolution=QUARTER_HOUR`, `unit=W`, `from`/`to` the last hour | Documented, tested |
 | `GET /sites/{id}/energy` | `resolution=YEAR`, `unit=WH`, `from=<installation date>`, `to=now`; the yearly buckets are summed | Documented (`YEAR` is the only resolution with an unlimited span), tested |
-| `GET /sites/{id}/devices` | `types=INVERTER&types=METER&types=BATTERY` | The default is `INVERTER` only (documented). The repeated-parameter encoding follows the OpenAPI default for arrays and is unverified against the live API. |
+| `GET /sites/{id}/devices` | `types=INVERTER&types=METER&types=BATTERY&types=OPTIMIZER` | The default is `INVERTER` only (documented). Repeating the parameter is documented, and a live site returned inverters and a meter for it (December 2026). The `OPTIMIZER` entries themselves are unverified against the live API. |
 | `GET /sites/{id}/alerts` | `only-open=true`, `alerts-in-page=100` (maximum) | Documented, tested |
 | `GET /sites/{id}/inverters/telemetry` | `resolution=HOUR`, `from=<midnight site time>`, `to=now` | Documented, tested |
 | `GET /sites/{id}/meters/telemetry` | same | Documented, tested |
@@ -99,4 +99,15 @@ bounds in site wall-clock time and sends them as UTC instants, e.g.
 Inverter: DC voltage, ground-fault resistance, power limit, temperature,
 inverter mode, operation mode, apparent and reactive power, cos phi, per-phase
 data, and line-to-line voltages. Battery: internal temperature and the numeric
-battery state. Per-optimizer telemetry is not in V2 at all. (Documented.)
+battery state. Per-optimizer telemetry is not in V2 at all: checked again on
+2026-12-31 across the Basic, Advanced, and Fleet Management APIs, changelog
+2.3.0. (Documented.)
+
+## Optimizers
+
+| Fact | Status |
+| --- | --- |
+| The inventory lists `OPTIMIZER` devices with serial, model, firmware, and `active`. | Documented |
+| Alert types cover optimizers and strings, e.g. `OPTIMIZER_NOT_PRODUCING`, `DEAD_OPTIMIZER`, `PANEL_COMMUNICATION_FAULT`, `VOLTAGE_MISMATCH`, `STRING_NOT_PRODUCING`. | Documented (Alert Types page) |
+| `component.serialNumber` of an optimizer alert is the optimizer's serial in the inventory. | Unverified. An inverter alert on a live site carries the inverter's serial. |
+| The optimizer's `name` identifies its position in the array. | Unverified; without a name the device is called `Optimizer <serial>`. |

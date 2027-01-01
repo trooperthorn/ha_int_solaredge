@@ -113,6 +113,16 @@ minutes and one for totals) doubles the telemetry cost. Lifetime energy sums
 `YEAR` buckets because `TOTAL` has no documented span limit and `YEAR` is the
 only resolution documented as unlimited.
 
+## 2026-12-31: Optimizer inventory and faults, still no portal data
+
+Optimizers come from the inventory call and their faults from the open-alerts
+call, both already made, so each optimizer is a device with one Fault sensor.
+This narrows the 2026-09-29 decision below: V2 still has no optimizer
+telemetry, and the portal is still not read, for the reasons given there.
+Rejected: a separate option to turn optimizer devices on, because they cost
+nothing; and a string or panel measurement derived from alerts, because an
+alert is a judgement by SolarEdge and not a reading.
+
 ## 2026-09-29: No optimizer data
 
 The V2 Monitoring API exposes no optimizer telemetry. The web portal endpoints

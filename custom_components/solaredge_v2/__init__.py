@@ -12,7 +12,7 @@ from .api import ApiKeyAuth, AuthProvider, BearerTokenAuth, SolarEdgeClient
 from .const import AUTH_TYPE_OAUTH, CONF_AUTH_TYPE, CONF_SITE_ID, DOMAIN, MANUFACTURER
 from .coordinator import SolarEdgeCoordinator
 
-PLATFORMS = [Platform.SENSOR]
+PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR]
 
 type SolarEdgeConfigEntry = ConfigEntry[SolarEdgeCoordinator]
 

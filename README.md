@@ -17,9 +17,10 @@ Design notes, protocol facts, and operational detail live under
 
 ## What it provides
 
-One config entry per site. Each entry creates a site device and, when
-per-device telemetry is on, one device per inverter, meter, and battery in the
-site inventory.
+One config entry per site. Each entry creates a site device and one device per
+inverter, meter, battery, and power optimizer in active use. Every one of those
+devices has a Fault sensor; inverter, meter, and battery measurements are added
+when per-device telemetry is on.
 
 | Sensor | Device | Source (V2 endpoint) | Enabled by default |
 | --- | --- | --- | --- |
@@ -29,12 +30,22 @@ site inventory.
 | Self-consumed, Charged to storage, Consumed from storage today | Site | `GET /sites/{id}/overview` | No |
 | Lifetime production | Site | `GET /sites/{id}/energy`, yearly buckets since installation | Yes |
 | Peak power, Last update from site, Open alerts | Site (diagnostic) | `GET /sites/{id}`, `GET /sites/{id}/alerts` | Yes |
+| Optimizers (number in use) | Site (diagnostic) | `GET /sites/{id}/devices` | Yes |
+| Fault (binary sensor) | Inverter, meter, battery, optimizer (diagnostic) | `GET /sites/{id}/alerts` | Yes |
 | AC power (hourly average), Energy today | Inverter | `GET /sites/{id}/inverters/telemetry` | Yes |
 | AC voltage, AC current, Grid frequency | Inverter | same | No |
 | Production, consumption, import, export power | Meter | `GET /sites/{id}/meters/telemetry` | Yes |
 | Production, consumption, import, export today | Meter | same | No |
 | Charge power, Discharge power, State of energy, Remaining energy | Battery | `GET /sites/{id}/storage/telemetry` | Yes |
 | Charged today, Discharged today | Battery | same | No |
+
+Fault is on while SolarEdge has an open alert that names the device. Its
+`alerts` attribute lists each alert's type, category, impact, and first trigger,
+most severe first. The codes are explained on SolarEdge's
+[Alert Types](https://api-docs.solaredge.com/docs/basic-monitoring-api/fnq2ehduf404f-alert-types)
+page, for example `OPTIMIZER_NOT_PRODUCING` or `PANEL_COMMUNICATION_FAULT`. The
+site's Open alerts sensor carries the same list for the whole site, including
+alerts that name no listed device, such as a string alert.
 
 The "today" sensors reset at midnight site time and use the `total_increasing`
 state class, so they work in the Energy dashboard.
@@ -43,18 +54,20 @@ state class, so they work in the Energy dashboard.
 
 - Keep solar production and grid import/export in the Energy dashboard after
   the V1 API is switched off.
-- Get a notification when SolarEdge opens an alert on an inverter, meter, or
-  battery (see the blueprint below).
+- Get a notification when SolarEdge opens an alert on an inverter, meter,
+  battery, or optimizer (see the blueprint below).
 - Watch battery state of energy alongside other home automations.
 
 ## Supported and unsupported devices
 
 Supported: any SolarEdge site visible in the SolarEdge monitoring platform,
-with the inverters, meters, and batteries that its inventory reports.
+with the inverters, meters, batteries, and power optimizers that its inventory
+reports.
 
-Not supported: per-optimizer (panel-level) data. The V2 Monitoring API lists
-optimizers in the inventory but exposes no optimizer telemetry. Panel-level
-data remains available only through the monitoring web portal, which the
+Not supported: per-optimizer (panel-level) measurements. The V2 Monitoring API
+lists optimizers and reports alerts on them, but exposes no optimizer power,
+energy, voltage, or temperature at any tier. A panel that only underperforms
+may raise no alert. Panel-level measurements remain available only through the monitoring web portal, which the
 [solaredgeoptimizers](https://github.com/AndrewTapp/solaredgeoptimizers)
 custom integration reads; that integration does not use the V1 API and is not
 affected by the V1 shutdown. Live power flow, per-destination energy, Weather
@@ -148,7 +161,9 @@ sends a notification when the Open alerts sensor rises above zero.
 - The V1 API is not used at all; existing core `solaredge` entities are not
   migrated. Statistics from the core integration stay under their old entity
   IDs.
-- No optimizer (panel-level) data, as described above.
+- No optimizer (panel-level) measurements, as described above.
+- Alerts are read every 6 hours, so a Fault sensor can lag SolarEdge by that
+  long. Do not rely on it for safety events.
 - V2 dropped several V1 inverter and battery fields (inverter temperature,
   inverter mode, per-phase data, battery internal temperature, battery
   state code); they cannot be offered.
