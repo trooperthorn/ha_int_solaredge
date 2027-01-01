@@ -23,6 +23,7 @@ from homeassistant.helpers.update_coordinator import (
 from homeassistant.util import dt as dt_util
 
 from .api import (
+    Device,
     DeviceType,
     SiteData,
     SolarEdgeAuthenticationError,
@@ -50,7 +51,12 @@ from .const import (
 if TYPE_CHECKING:
     from . import SolarEdgeConfigEntry
 
-INVENTORY_TYPES = (DeviceType.INVERTER, DeviceType.METER, DeviceType.BATTERY)
+INVENTORY_TYPES = (
+    DeviceType.INVERTER,
+    DeviceType.METER,
+    DeviceType.BATTERY,
+    DeviceType.OPTIMIZER,
+)
 CREDIT_LIMIT_RETRY = timedelta(hours=6)
 POWER_WINDOW = timedelta(hours=1)
 
@@ -85,7 +91,7 @@ class SolarEdgeCoordinator(DataUpdateCoordinator[SiteData]):
         """Load site metadata and inventory once so entities can be created."""
         async with self._translate_errors():
             metadata = await self.client.async_get_site(self.site_id)
-            devices = await self.client.async_get_devices(self.site_id, INVENTORY_TYPES)
+            devices = await self._async_get_inventory()
         self.data = SiteData(metadata=metadata, devices=devices)
         self._last_inventory = dt_util.utcnow()
 
@@ -95,9 +101,7 @@ class SolarEdgeCoordinator(DataUpdateCoordinator[SiteData]):
         now = dt_util.utcnow()
         async with self._translate_errors():
             if self._due(self._last_inventory, INVENTORY_UPDATE_INTERVAL, now):
-                data.devices = await self.client.async_get_devices(
-                    self.site_id, INVENTORY_TYPES
-                )
+                data.devices = await self._async_get_inventory()
                 self._last_inventory = now
                 self._remove_stale_devices()
             if self._due(self._last_slow, SLOW_UPDATE_INTERVAL, now):
@@ -121,6 +125,15 @@ class SolarEdgeCoordinator(DataUpdateCoordinator[SiteData]):
                 await self._async_update_device_telemetry(data)
         ir.async_delete_issue(self.hass, DOMAIN, self._issue_id(ISSUE_CREDIT_LIMIT))
         return data
+
+    async def _async_get_inventory(self) -> list[Device]:
+        """Read every device family in one call, without optimizers no longer in use.
+
+        A replaced optimizer can stay listed as inactive. Dropping it here lets
+        the stale-device cleanup remove it.
+        """
+        devices = await self.client.async_get_devices(self.site_id, INVENTORY_TYPES)
+        return [d for d in devices if d.active or d.type != DeviceType.OPTIMIZER]
 
     async def _async_update_device_telemetry(self, data: SiteData) -> None:
         types = {d.type for d in data.devices if d.active}

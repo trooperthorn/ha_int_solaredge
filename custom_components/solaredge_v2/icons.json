@@ -16,6 +16,7 @@
         "default": "mdi:alert-circle-outline",
         "range": { "0": "mdi:check-circle-outline", "1": "mdi:alert-circle" }
       },
+      "optimizers": { "default": "mdi:solar-panel" },
       "battery_charge_power": { "default": "mdi:battery-charging" },
       "battery_discharge_power": { "default": "mdi:battery-minus" }
     }

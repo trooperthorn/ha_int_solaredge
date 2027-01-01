@@ -2,14 +2,32 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+from typing import Any
+
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import EntityDescription
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .api import Device
+from .api import Alert, Device
 from .const import DOMAIN, MANUFACTURER
 from .coordinator import SolarEdgeCoordinator
+
+
+def alert_attributes(alerts: Iterable[Alert]) -> list[dict[str, Any]]:
+    """Describe alerts for a state attribute, most severe first."""
+    return [
+        {
+            "type": a.type,
+            "category": a.category,
+            "impact": a.impact,
+            "component": a.component_name,
+            "serial_number": a.component_serial,
+            "first_trigger": a.first_trigger,
+        }
+        for a in sorted(alerts, key=lambda a: a.impact or 0, reverse=True)
+    ]
 
 
 class SolarEdgeSiteEntity(CoordinatorEntity[SolarEdgeCoordinator]):
@@ -28,7 +46,7 @@ class SolarEdgeSiteEntity(CoordinatorEntity[SolarEdgeCoordinator]):
 
 
 class SolarEdgeDeviceEntity(CoordinatorEntity[SolarEdgeCoordinator]):
-    """An entity that belongs to an inverter, meter, or battery."""
+    """An entity that belongs to an inverter, meter, battery, or optimizer."""
 
     _attr_has_entity_name = True
 

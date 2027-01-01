@@ -130,6 +130,9 @@
     }
   },
   "entity": {
+    "binary_sensor": {
+      "fault": { "name": "Fault" }
+    },
     "sensor": {
       "current_power": { "name": "Current power" },
       "production_today": { "name": "Production today" },
@@ -143,6 +146,7 @@
       "peak_power": { "name": "Peak power" },
       "last_update": { "name": "Last update from site" },
       "open_alerts": { "name": "Open alerts" },
+      "optimizers": { "name": "Optimizers" },
       "inverter_power": { "name": "AC power" },
       "inverter_energy_today": { "name": "Energy today" },
       "inverter_voltage": { "name": "AC voltage" },
