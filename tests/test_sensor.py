@@ -41,6 +41,7 @@ def enable_all() -> Any:
         ("sensor.example_home_lifetime_production", "41500.0", "kWh"),
         ("sensor.example_home_peak_power", "7.6", "kW"),
         ("sensor.example_home_open_alerts", "1", None),
+        ("sensor.example_home_optimizers", "2", None),
         ("sensor.inverter_1_ac_power", "4310.0", "W"),
         ("sensor.inverter_1_energy_today", "2.1403", "kWh"),
         ("sensor.inverter_1_ac_voltage", "241.2", "V"),

@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -27,7 +28,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from . import SolarEdgeConfigEntry
 from .api import Device, DeviceType, Series, SiteData
 from .coordinator import SolarEdgeCoordinator
-from .entity import SolarEdgeDeviceEntity, SolarEdgeSiteEntity
+from .entity import SolarEdgeDeviceEntity, SolarEdgeSiteEntity, alert_attributes
 
 PARALLEL_UPDATES = 0
 
@@ -39,6 +40,7 @@ class SiteSensorDescription(SensorEntityDescription):
     """A sensor computed from the site-level data."""
 
     value_fn: Callable[[SiteData], float | int | datetime | None]
+    attributes_fn: Callable[[SiteData], dict[str, Any]] | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -154,6 +156,14 @@ SITE_SENSORS: tuple[SiteSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda d: len(d.open_alerts) if d.open_alerts is not None else None,
+        attributes_fn=lambda d: {"alerts": alert_attributes(d.open_alerts or [])},
+    ),
+    SiteSensorDescription(
+        key="optimizers",
+        translation_key="optimizers",
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda d: sum(x.type == DeviceType.OPTIMIZER for x in d.devices),
     ),
 )
 
@@ -275,6 +285,13 @@ class SolarEdgeSiteSensor(SolarEdgeSiteEntity, SensorEntity):
     def native_value(self) -> float | int | datetime | None:
         """Compute the value from the latest site data."""
         return self.entity_description.value_fn(self.coordinator.data)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Return the detail behind the value, for the sensors that have any."""
+        if (attributes_fn := self.entity_description.attributes_fn) is None:
+            return None
+        return attributes_fn(self.coordinator.data)
 
 
 class SolarEdgeDeviceSensor(SolarEdgeDeviceEntity, SensorEntity):

@@ -104,6 +104,13 @@ The site is a service device (`DeviceEntryType.SERVICE`) registered in
 `via_device_id`, resolved through `async_get_device_id_by_identifier`, because
 `via_device` is deprecated since 2026.8 with removal in 2027.8.
 
+Every active inventory device gets a Fault binary sensor, whether or not
+telemetry is on, because the inventory and the open alerts are already fetched:
+listing optimizers and matching alerts to serials adds no call and no credit.
+Fault is unknown until alerts have been read once. Optimizers that the inventory
+reports as inactive are dropped in the coordinator, so a replaced optimizer is
+cleaned up like any other stale device.
+
 Unique IDs are `<site_id>_<key>` for site sensors and `<serial>_<key>` for
 device sensors, so they survive a change of access type.
 

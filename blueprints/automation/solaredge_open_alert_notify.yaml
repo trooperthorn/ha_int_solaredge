@@ -2,8 +2,8 @@ blueprint:
   name: SolarEdge open alert notification
   description: >-
     Sends a notification when the SolarEdge Open alerts sensor rises above zero,
-    so an inverter, meter, or battery fault reported by the monitoring platform
-    is seen the same day.
+    so an inverter, meter, battery, or optimizer fault reported by the
+    monitoring platform is seen the same day. The message names each alert.
   domain: automation
   source_url: https://github.com/trooperthorn/ha_int_solaredge/blob/main/blueprints/automation/solaredge_open_alert_notify.yaml
   input:
@@ -29,5 +29,8 @@ actions:
     data:
       title: SolarEdge alert
       message: >-
-        SolarEdge reports {{ trigger.to_state.state }} open alert(s).
-        Check the monitoring portal for the affected component.
+        SolarEdge reports {{ trigger.to_state.state }} open alert(s):
+        {% for a in trigger.to_state.attributes.get('alerts', []) -%}
+        {{ a.type }} on {{ a.component or a.serial_number or 'the site' }}{{ ', ' if not loop.last }}
+        {%- endfor %}.
+        Check the monitoring portal for details.

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Added a device for every power optimizer in use, and a Fault binary sensor on
+  every inverter, meter, battery, and optimizer. Fault is on while SolarEdge has
+  an open alert for that device and lists the alerts in its `alerts` attribute.
+  Neither uses extra API credits, and both work with per-device telemetry off.
+  SolarEdge's V2 API offers no per-panel power or energy.
+- Added an Optimizers sensor with the number in use, and an `alerts` attribute
+  on the Open alerts sensor. The notification blueprint now names each alert.
 - Fixed Site Access setup, reauthentication, and reconfiguration never
   finishing. SolarEdge Connect redirects back with `code` and `site_id` but no
   `state`, so Home Assistant's automatic OAuth return cannot resume the flow.

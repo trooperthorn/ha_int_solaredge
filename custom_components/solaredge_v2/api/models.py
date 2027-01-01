@@ -235,12 +235,14 @@ class Alert:
     category: str | None
     impact: int | None
     status: str | None
+    component_name: str | None
     component_serial: str | None
+    first_trigger: datetime | None
 
     @classmethod
     def from_api(cls, data: dict[str, Any]) -> Alert:
         """Build from an alert item."""
-        component = data.get("component")
+        component = _block(data, "component")
         impact = data.get("impact")
         return cls(
             alert_id=int(data["alertId"]),
@@ -248,9 +250,9 @@ class Alert:
             category=data.get("category"),
             impact=impact if isinstance(impact, int) and not isinstance(impact, bool) else None,
             status=data.get("status"),
-            component_serial=(
-                component.get("serialNumber") if isinstance(component, dict) else None
-            ),
+            component_name=component.get("name"),
+            component_serial=component.get("serialNumber"),
+            first_trigger=parse_datetime(data.get("firstTrigger")),
         )
 
 
@@ -285,3 +287,9 @@ class SiteData:
     inverters: Telemetry = field(default_factory=dict)
     meters: Telemetry = field(default_factory=dict)
     storage: Telemetry = field(default_factory=dict)
+
+    def alerts_for(self, serial_number: str) -> list[Alert] | None:
+        """Open alerts naming this device, or None before alerts were first read."""
+        if self.open_alerts is None:
+            return None
+        return [a for a in self.open_alerts if a.component_serial == serial_number]

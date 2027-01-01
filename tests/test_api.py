@@ -72,12 +72,15 @@ async def test_reads_every_endpoint(
     assert lifetime == pytest.approx(41_500_000)
 
     devices = await client.async_get_devices(
-        SITE_ID, [DeviceType.INVERTER, DeviceType.METER, DeviceType.BATTERY]
+        SITE_ID,
+        [DeviceType.INVERTER, DeviceType.METER, DeviceType.BATTERY, DeviceType.OPTIMIZER],
     )
-    assert {d.type for d in devices} == {"INVERTER", "METER", "BATTERY"}
+    assert {d.type for d in devices} == {"INVERTER", "METER", "BATTERY", "OPTIMIZER"}
 
     alerts = await client.async_get_open_alerts(SITE_ID)
     assert alerts[0].component_serial == "7E1234B5-67"
+    assert alerts[0].component_name == "Inverter 1"
+    assert alerts[0].first_trigger == datetime(2026, 9, 28, 23, 7, 18, tzinfo=UTC)
 
     inverters = await client.async_get_inverter_telemetry(SITE_ID, START, END)
     assert inverters["7E1234B5-67"]["power"].latest_watts == pytest.approx(4310)
@@ -90,7 +93,12 @@ async def test_reads_every_endpoint(
         assert headers["X-API-Key"] == "test-key"
         assert "test-key" not in str(url)
     device_call = next(c for c in aioclient_mock.mock_calls if str(c[1]).startswith(f"{SITE}/devices"))
-    assert device_call[1].query.getall("types") == ["INVERTER", "METER", "BATTERY"]
+    assert device_call[1].query.getall("types") == [
+        "INVERTER",
+        "METER",
+        "BATTERY",
+        "OPTIMIZER",
+    ]
 
     # docs/protocol.md marks each of these parameter sets as tested. Comparing the
     # whole query catches a parameter that is dropped, renamed, or added.
